@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#4A90E2">
+  <title>TERUTERO - Pantalla Inicial</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body, html, #root { height: 100%; margin: 0; overflow: hidden; }
+    textarea { resize: none; }
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+    .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-gray-100 font-sans">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const imgIcono = "./image_0.png"; 
+    const imgCaminando = "./image_1.png"; 
+    const imgVolando = "./image_2.png";
+    const imgTatuLogo = "./TatuLogo.png"; 
+
+    const COLOR_MAP = {
+      'ROJO': '#FF0000', 'VERDE': '#008000', 'AZUL': '#0000FF',
+      'AMARILLO': '#FFFF00', 'NEGRO': '#000000', 'BLANCO': '#FFFFFF',
+      'NARANJA': '#FFA500', 'VIOLETA': '#EE82EE', 'ROSA': '#FFC0CB',
+      'MARRON': '#A52A2A', 'CELESTE': '#87CEEB', 'GRIS': '#808080'
+    };
+
+    const COMMANDS = [
+      { id: 'AD', name: 'forward' }, { id: 'AT', name: 'backward' },
+      { id: 'GD', name: 'right' }, { id: 'GI', name: 'left' },
+      { id: 'CA', name: 'walk' }, { id: 'VO', name: 'fly' },
+      { id: 'SA', name: 'jump' }, { id: 'BT', name: 'clear_all' },
+      { id: 'BD', name: 'clear_canvas' }, 
+      { id: 'VA', name: 'variable' }, { id: 'VAR', name: 'variable' }, 
+      { id: 'ARR', name: 'array' }, { id: 'ARREGLO', name: 'array' },  
+      { id: 'MAT', name: 'matrix' }, { id: 'MATRIZ', name: 'matrix' },
+      { id: 'CO', name: 'color' }, { id: 'CF', name: 'bgcolor' },
+      { id: 'CP', name: 'paint_color' }, { id: 'PI', name: 'paint' },
+      { id: 'AL', name: 'algorithm' }, { id: 'BU', name: 'loop' },
+      { id: 'OT', name: 'hide' }, { id: 'MT', name: 'show' },
+      { id: 'FIN', name: 'stop' }, { id: 'Z0', name: 'zoom_reset' }
+    ];
+
+    const hexToRgba = (hex) => {
+      let c;
+      if(/^#([A-Fa-f0-9]{3}){1,2}$/.test(hex)){
+          c= hex.substring(1).split('');
+          if(c.length === 3) c= [c[0], c[0], c[1], c[1], c[2], c[2]];
+          c= '0x'+c.join('');
+          return [(c>>16)&255, (c>>8)&255, c&255, 255];
+      }
+      return [255,255,0,255]; 
+    }
+
+    const floodFill = (ctx, startX, startY, fillColorHex) => {
+      const w = ctx.canvas.width; const h = ctx.canvas.height;
+      const x = Math.floor(startX); const y = Math.floor(startY);
+      if (x < 0 || y < 0 || x >= w || y >= h) return;
+
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const startPos = (y * w + x) * 4;
+      const startR = data[startPos], startG = data[startPos + 1];
+      const startB = data[startPos + 2], startA = data[startPos + 3];
+
+      const fillRgba = hexToRgba(fillColorHex);
+      if (Math.abs(startR - fillRgba[0]) < 5 && Math.abs(startG - fillRgba[1]) < 5 && Math.abs(startB - fillRgba[2]) < 5) return;
+
+      const tolerance = 60; 
+      const matchStartColor = (pos) => {
+        return Math.abs(data[pos] - startR) <= tolerance && Math.abs(data[pos+1] - startG) <= tolerance && Math.abs(data[pos+2] - startB) <= tolerance && Math.abs(data[pos+3] - startA) <= tolerance;
+      };
+
+      const colorPixel = (pos) => { data[pos] = fillRgba[0]; data[pos+1] = fillRgba[1]; data[pos+2] = fillRgba[2]; data[pos+3] = 255; };
+
+      const pixelStack = [[x, y]];
+
+      while (pixelStack.length > 0) {
+        const newPos = pixelStack.pop();
+        let cx = newPos[0], cy = newPos[1];
+        let pos = (cy * w + cx) * 4;
+
+        while (cy >= 0 && matchStartColor(pos)) { cy--; pos -= w * 4; }
+        pos += w * 4; cy++;
+
+        let reachLeft = false, reachRight = false;
+        while (cy < h && matchStartColor(pos)) {
+          colorPixel(pos);
+          if (cx > 0) {
+            if (matchStartColor(pos - 4)) { if (!reachLeft) { pixelStack.push([cx - 1, cy]); reachLeft = true; } } else if (reachLeft) { reachLeft = false; }
+          }
+          if (cx < w - 1) {
+            if (matchStartColor(pos + 4)) { if (!reachRight) { pixelStack.push([cx + 1, cy]); reachRight = true; } } else if (reachRight) { reachRight = false; }
+          }
+          cy++; pos += w * 4;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    };
+
+    function App() {
+      const [appStarted, setAppStarted] = useState(false);
+      const [code, setCode] = useState("");
+      const [tero, setTero] = useState({ x: 0, y: 0, angle: 0, penDown: true, isJumping: false, color: '#000000', paintColor: '#FFFF00', visible: true });
+      const [lines, setLines] = useState([]);
+      const [variables, setVariables] = useState({});
+      const [arrays, setArrays] = useState({}); 
+      const [matrices, setMatrices] = useState({}); 
+      const [algorithms, setAlgorithms] = useState({});
+      const [commandHistory, setCommandHistory] = useState([]); 
+      const [bgColor, setBgColor] = useState('#87CEEB');
+      const [scale, setScale] = useState(1);
+      const [canvasDim, setCanvasDim] = useState({ w: 0, h: 0 }); 
+      const [instructions, setInstructions] = useState([]);
+      const [isFullscreen, setIsFullscreen] = useState(false);
+      
+      const textareaRef = useRef(null);
+      const drawCanvasRef = useRef(null); 
+
+      useEffect(() => {
+        const handleFullscreenChange = () => setIsFullscreen(!!document.fullscreenElement);
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      }, []);
+
+      useEffect(() => {
+        const resize = () => {
+          const zone = document.getElementById('canvas-zone');
+          if (zone) setCanvasDim({ w: Math.max(100, zone.clientWidth - 40), h: Math.max(100, zone.clientHeight - 40) });
+        };
+        window.addEventListener('resize', resize);
+        if (appStarted) {
+          setTimeout(resize, 100);
+          if (textareaRef.current) setTimeout(() => textareaRef.current.focus(), 150);
+        }
+        return () => window.removeEventListener('resize', resize);
+      }, [appStarted]); 
+
+      useEffect(() => {
+        if (drawCanvasRef.current && canvasDim.w > 0) {
+          const ctx = drawCanvasRef.current.getContext('2d', { willReadFrequently: true });
+          ctx.clearRect(0, 0, canvasDim.w, canvasDim.h);
+          
+          lines.forEach(l => {
+            if (l.type === 'fill') {
+              try { floodFill(ctx, canvasDim.w/2 + l.x * scale, canvasDim.h/2 - l.y * scale, l.color); } catch(e) {}
+            } else {
+              ctx.beginPath();
+              ctx.moveTo(canvasDim.w/2 + l.x1 * scale, canvasDim.h/2 - l.y1 * scale);
+              ctx.lineTo(canvasDim.w/2 + l.x2 * scale, canvasDim.h/2 - l.y2 * scale);
+              ctx.strokeStyle = l.color; ctx.lineWidth = 2.5 * scale; ctx.stroke();
+            }
+          });
+        }
+      }, [lines, scale, canvasDim]);
+
+      const tokenize = (str) => {
+        let s = str;
+        s = s.replace(/\[(.*?)\]/g, (match) => match.replace(/\s+/g, ''));
+        s = s.replace(/\s+\[/g, '[');
+        s = s.replace(/=/g, ' = ').replace(/\{/g, ' { ').replace(/\}/g, ' } ');
+        return s.toUpperCase().split(/\s+/).filter(t => t.length > 0);
+      };
+
+      const getVal = (token, vars, arrs, mats) => { 
+        if (token === undefined || token === null) return 0;
+        let tStr = token.toString().trim();
+        
+        if (tStr.startsWith('"') && tStr.endsWith('"')) return tStr.slice(1, -1);
+        if (tStr.startsWith("'") && tStr.endsWith("'")) return tStr.slice(1, -1);
+        
+        if (vars) {
+            let vNames = Object.keys(vars).sort((a,b) => b.length - a.length);
+            for(let v of vNames) {
+                let regex = new RegExp(`\\b${v}\\b`, 'g');
+                tStr = tStr.replace(regex, vars[v]);
+            }
+        }
+        
+        tStr = tStr.replace(/([A-Z0-9_]+)\[([^\]]+)\]/g, (match, name, idxExpr) => {
+            if (idxExpr.includes(',')) {
+                let parts = idxExpr.split(',');
+                let r = getVal(parts[0], vars, arrs, mats);
+                let c = getVal(parts[1], vars, arrs, mats);
+                if (mats && mats[name] && mats[name][r] !== undefined && mats[name][r][c] !== undefined) {
+                    return mats[name][r][c];
+                }
+                return match;
+            } else {
+                let idx = getVal(idxExpr, vars, arrs, mats); 
+                if (arrs && arrs[name] && arrs[name][idx] !== undefined) return arrs[name][idx];
+                return match; 
+            }
+        });
+
+        try {
+            if (/^[0-9+\-*/().\s]+$/.test(tStr)) {
+                return Function(`'use strict'; return (${tStr})`)();
+            }
+        } catch(e) {}
+
+        if (!isNaN(tStr) && tStr !== '') return parseFloat(tStr);
+        if (COLOR_MAP[tStr]) return tStr;
+        
+        return tStr; 
+      };
+
+      const registerAlgos = (tokens, currentAlgos) => {
+        let newAlgos = { ...currentAlgos };
+        for (let i = 0; i < tokens.length; i++) {
+          if (tokens[i] === 'AL') {
+            const name = tokens[i + 1];
+            if (name && tokens[i + 2] === '{') {
+              i += 2; let block = [], d = 1;
+              while (d > 0 && i + 1 < tokens.length) {
+                i++; if (tokens[i] === '{') d++; else if (tokens[i] === '}') d--;
+                if (d > 0) block.push(tokens[i]);
+              }
+              newAlgos[name] = block;
+            }
+          }
+        }
+        return newAlgos;
+      };
+
+      const expand = (tokens, currentVars, currentAlgos, currentArrays, currentMatrices) => {
+        let queue = [];
+        for (let i = 0; i < tokens.length; i++) {
+          const t = tokens[i];
+          
+          if (t === 'AL') {
+             i += 2; let d = 1; 
+             while (d > 0 && i + 1 < tokens.length) { i++; if (tokens[i] === '{') d++; else if (tokens[i] === '}') d--; }
+             continue;
+          }
+
+          if (t === 'MAT' || t === 'MATRIZ') {
+              let target = tokens[++i];
+              queue.push({ type: 'matrix', args: [target] });
+              continue;
+          }
+
+          if (t === 'VA' || t === 'VAR' || (i + 1 < tokens.length && tokens[i+1] === '=' && !t.includes('['))) {
+             let varName = (t === 'VA' || t === 'VAR') ? tokens[++i] : t;
+             if (tokens[i+1] === '=') i++; 
+             
+             let exprTokens = [];
+             i++; 
+             while(i < tokens.length && !COMMANDS.some(c => c.id === tokens[i]) && !['AL','BU','DESDE','{','}'].includes(tokens[i]) && !(tokens[i].includes('[') && tokens[i+1] === '=') && !(tokens[i+1] === '=')) {
+                 exprTokens.push(tokens[i]);
+                 i++;
+             }
+             i--;
+             queue.push({ type: 'variable', args: [varName, exprTokens.join('')] });
+             continue;
+          }
+          
+          if (t.includes('[') && tokens[i+1] === '=') {
+              let target = t;
+              i += 2; 
+              let exprTokens = [];
+              while(i < tokens.length && !COMMANDS.some(c => c.id === tokens[i]) && !['AL','BU','DESDE','{','}'].includes(tokens[i]) && !(tokens[i].includes('[') && tokens[i+1] === '=') && !(tokens[i+1] === '=')) {
+                 exprTokens.push(tokens[i]);
+                 i++;
+              }
+              i--;
+              if (target.includes(',')) {
+                  queue.push({ type: 'matrix_assign', args: [target, exprTokens.join('')] });
+              } else {
+                  queue.push({ type: 'array_assign', args: [target, exprTokens.join('')] });
+              }
+              continue;
+          }
+
+          if (t === 'BU') {
+            const count = getVal(tokens[i + 1], currentVars, currentArrays, currentMatrices);
+            if (tokens[i + 2] === '{') {
+              i += 2; let block = [], d = 1;
+              while (d > 0 && i + 1 < tokens.length) {
+                i++; if (tokens[i] === '{') d++; else if (tokens[i] === '}') d--;
+                if (d > 0) block.push(tokens[i]);
+              }
+              const inner = expand(block, currentVars, currentAlgos, currentArrays, currentMatrices);
+              for (let j = 0; j < count; j++) queue.push(...inner);
+            }
+            continue;
+          }
+          
+          if (t === 'DESDE') {
+            let varName = tokens[++i];
+            if (tokens[i+1] === '=') i++; 
+            let startVal = getVal(tokens[++i], currentVars, currentArrays, currentMatrices);
+            
+            if (tokens[i+1] === 'HASTA') i++;
+            if (tokens[i+1] === varName) i++; 
+            if (tokens[i+1] === '=') i++;
+            let endVal = getVal(tokens[++i], currentVars, currentArrays, currentMatrices);
+            
+            let step = 1; 
+            if (tokens[i+1] !== '{') {
+                step = getVal(tokens[++i], currentVars, currentArrays, currentMatrices);
+                if (step === 0) step = 1; 
+            }
+
+            if (tokens[i+1] === '{') {
+              i++; let block = [], d = 1;
+              while (d > 0 && i + 1 < tokens.length) {
+                i++; if (tokens[i] === '{') d++; else if (tokens[i] === '}') d--;
+                if (d > 0) block.push(tokens[i]);
+              }
+              
+              let safe = 0;
+              if (step > 0) {
+                for (let v = startVal; v <= endVal && safe < 5000; v += step) {
+                  queue.push({ type: 'variable', args: [varName, v.toString()] });
+                  let nextVars = { ...currentVars, [varName]: v };
+                  queue.push(...expand(block, nextVars, currentAlgos, currentArrays, currentMatrices)); 
+                  safe++;
+                }
+              } else if (step < 0) {
+                for (let v = startVal; v >= endVal && safe < 5000; v += step) {
+                  queue.push({ type: 'variable', args: [varName, v.toString()] });
+                  let nextVars = { ...currentVars, [varName]: v };
+                  queue.push(...expand(block, nextVars, currentAlgos, currentArrays, currentMatrices)); 
+                  safe++;
+                }
+              }
+            }
+            continue;
+          }
+          
+          if (currentAlgos[t]) {
+            queue.push(...expand(currentAlgos[t], currentVars, currentAlgos, currentArrays, currentMatrices));
+            continue;
+          }
+          
+          const cmd = COMMANDS.find(c => c.id === t);
+          if (cmd) {
+            let args = [];
+            while (
+              i + 1 < tokens.length && 
+              !COMMANDS.some(c => c.id === tokens[i+1]) && 
+              !['AL','BU','DESDE','{','}'].includes(tokens[i+1]) &&
+              !(tokens[i+1].includes('[') && tokens[i+2] === '=') &&
+              !(tokens[i+2] === '=') 
+            ) {
+              args.push(tokens[++i]);
+            }
+            queue.push({ type: cmd.name, args });
+          }
+        }
+        return queue;
+      };
+
+      const execute = (inst) => {
+        if (inst.type === 'variable') { 
+            let name = inst.args[0];
+            let valToken = inst.args[1];
+            setVariables(v => ({ ...v, [name]: getVal(valToken, v, arrays, matrices) })); 
+            return; 
+        }
+        
+        if (inst.type === 'array') {
+            let name, size;
+            if (inst.args[0].includes('[')) {
+                const parts = inst.args[0].split(/\[|\]/);
+                name = parts[0]; size = getVal(parts[1], variables, arrays, matrices);
+            } else {
+                name = inst.args[0]; size = getVal(inst.args[1], variables, arrays, matrices);
+            }
+            setArrays(a => ({ ...a, [name]: new Array(size).fill('') }));
+            return;
+        }
+
+        if (inst.type === 'array_assign') {
+            const parts = inst.args[0].split(/\[|\]/);
+            const name = parts[0];
+            const idx = getVal(parts[1], variables, arrays, matrices);
+            const val = getVal(inst.args[1], variables, arrays, matrices);
+            setArrays(a => {
+                let newArr = a[name] ? [...a[name]] : [];
+                newArr[idx] = val;
+                return { ...a, [name]: newArr };
+            });
+            return;
+        }
+
+        if (inst.type === 'matrix') {
+            const parts = inst.args[0].split(/\[|\]/);
+            const name = parts[0];
+            const dims = parts[1].split(',');
+            const rows = getVal(dims[0], variables, arrays, matrices);
+            const cols = getVal(dims[1], variables, arrays, matrices);
+            setMatrices(m => {
+                let newMat = Array(rows).fill().map(() => Array(cols).fill(''));
+                return { ...m, [name]: newMat };
+            });
+            return;
+        }
+
+        if (inst.type === 'matrix_assign') {
+            const parts = inst.args[0].split(/\[|\]/);
+            const name = parts[0];
+            const dims = parts[1].split(',');
+            const r = getVal(dims[0], variables, arrays, matrices);
+            const c = getVal(dims[1], variables, arrays, matrices);
+            const val = getVal(inst.args[1], variables, arrays, matrices);
+            setMatrices(m => {
+                let newMat = m[name] ? m[name].map(row => [...(row || [])]) : [];
+                if (!newMat[r]) newMat[r] = [];
+                newMat[r][c] = val;
+                return { ...m, [name]: newMat };
+            });
+            return;
+        }
+
+        if (inst.type === 'zoom_reset') { setScale(1); return; }
+        if (inst.type === 'clear_all') { 
+          setLines([]); setVariables({}); setArrays({}); setMatrices({}); setAlgorithms({}); setCommandHistory([]);
+          setTero({x:0,y:0,angle:0,penDown:true,isJumping:false,color:'#000', paintColor:'#FFFF00', visible:true}); setBgColor('#87CEEB'); 
+          return; 
+        }
+        if (inst.type === 'clear_canvas') { setLines([]); setTero(p => ({...p, x:0, y:0, angle:0})); return; }
+        if (inst.type === 'hide') { setTero(p => ({ ...p, visible: false })); return; }
+        if (inst.type === 'show') { setTero(p => ({ ...p, visible: true })); return; }
+        if (inst.type === 'walk') { setTero(p => ({ ...p, penDown: true, isJumping: false })); return; }
+        if (inst.type === 'fly') { setTero(p => ({ ...p, penDown: false, isJumping: false })); return; }
+        if (inst.type === 'jump') { setTero(p => ({ ...p, penDown: false, isJumping: true })); return; }
+        if (inst.type === 'color') { 
+            let c = getVal(inst.args[0], variables, arrays, matrices);
+            setTero(p => ({ ...p, color: COLOR_MAP[c] || c || '#000' })); return; 
+        }
+        if (inst.type === 'paint_color') { 
+            let c = getVal(inst.args[0], variables, arrays, matrices);
+            setTero(p => ({ ...p, paintColor: COLOR_MAP[c] || c || '#FFFF00' })); return; 
+        }
+        if (inst.type === 'bgcolor') { 
+            let c = getVal(inst.args[0], variables, arrays, matrices);
+            setBgColor(COLOR_MAP[c] || c || '#FFF'); return; 
+        }
+
+        if (inst.type === 'paint') {
+           setLines(l => [...l, { type: 'fill', x: tero.x, y: tero.y, color: tero.paintColor }]);
+           return;
+        }
+
+        setTero(prev => {
+          let { x, y, angle, color, penDown, isJumping } = prev;
+          const valRaw = getVal(inst.args[0], variables, arrays, matrices);
+          const numVal = parseFloat(valRaw) || 0; 
+          const rad = (90 - angle) * (Math.PI / 180);
+          const added = [];
+
+          if (inst.type === 'forward' || inst.type === 'backward') {
+            const move = inst.type === 'forward' ? numVal : -numVal;
+            const nx = x + Math.cos(rad) * move, ny = y + Math.sin(rad) * move;
+            if (isJumping) {
+               const d = Math.abs(move); const a = Math.atan2(ny-y, nx-x);
+               for(let i=0; i<d; i+=10) added.push({x1: x+Math.cos(a)*i, y1: y+Math.sin(a)*i, x2: x+Math.cos(a)*(i+5), y2: y+Math.sin(a)*(i+5), color});
+            } else if (penDown) added.push({ x1: x, y1: y, x2: nx, y2: ny, color });
+            if(added.length) setLines(l => [...l, ...added]);
+            return { ...prev, x: nx, y: ny };
+          }
+          if (inst.type === 'right') return { ...prev, angle: (angle + numVal) % 360 };
+          if (inst.type === 'left') return { ...prev, angle: (angle - numVal) % 360 };
+          if (inst.type === 'center') return { ...prev, x: 0, y: 0, angle: 0 };
+          return prev;
+        });
+      };
+
+      useEffect(() => {
+        if (instructions.length > 0) {
+          if (instructions[0].type === 'stop') { setInstructions([]); return; }
+          const t = setTimeout(() => {
+            execute(instructions[0]);
+            setInstructions(prev => prev.slice(1));
+          }, 30);
+          return () => clearTimeout(t);
+        }
+      }, [instructions]);
+
+      const handleRunAndClear = () => {
+        const textToRun = code;
+        const openCount = (textToRun.match(/\{/g) || []).length;
+        const closeCount = (textToRun.match(/\}/g) || []).length;
+
+        if (openCount === closeCount && textToRun.trim() !== "") {
+          try {
+            const tokens = tokenize(textToRun);
+            const updatedAlgos = registerAlgos(tokens, algorithms);
+            setAlgorithms(updatedAlgos);
+            const expanded = expand(tokens, variables, updatedAlgos, arrays, matrices);
+            if (expanded.length > 0) {
+              setInstructions(expanded);
+            }
+          } catch(e) {
+            console.error("Error en la sintaxis", e);
+          }
+          setCommandHistory(prev => [textToRun.trim(), ...prev]);
+          setCode(""); 
+          if(textareaRef.current) textareaRef.current.focus();
+        }
+      };
+
+      const handleKeyDown = (e) => {
+        if (e.key === 'Enter') {
+          const text = e.target.value;
+          const openCount = (text.match(/\{/g) || []).length;
+          const closeCount = (text.match(/\}/g) || []).length;
+          if (openCount === closeCount && text.trim() !== "") {
+            e.preventDefault(); handleRunAndClear();
+          }
+        }
+      };
+
+      const handleSaveProject = () => {
+        const projectName = window.prompt("Escribe un nombre para tu dibujo:", "mi_terutero");
+        if (!projectName) return;
+        const projectData = { lines, variables, arrays, matrices, algorithms, bgColor, tero, commandHistory };
+        const blob = new Blob([JSON.stringify(projectData)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url;
+        const safeName = projectName.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+        a.download = `${safeName}.json`; a.click(); URL.revokeObjectURL(url);
+        if(textareaRef.current) textareaRef.current.focus();
+      };
+
+      const handleLoadProject = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const data = JSON.parse(event.target.result);
+            if (data.lines) setLines(data.lines);
+            if (data.variables) setVariables(data.variables);
+            if (data.arrays) setArrays(data.arrays);
+            if (data.matrices) setMatrices(data.matrices);
+            if (data.algorithms) setAlgorithms(data.algorithms);
+            if (data.bgColor) setBgColor(data.bgColor);
+            if (data.tero) setTero(data.tero); else if (data.turtle) setTero(data.turtle); 
+            if (data.commandHistory) setCommandHistory(data.commandHistory);
+          } catch (err) { alert("Uy, no se pudo cargar el dibujo."); }
+        };
+        reader.readAsText(file); e.target.value = ""; 
+        if(textareaRef.current) textareaRef.current.focus();
+      };
+
+      const toggleFullscreen = () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(err => console.error(err));
+        } else { if (document.exitFullscreen) document.exitFullscreen(); }
+        if(textareaRef.current) textareaRef.current.focus();
+      };
+
+      const isBalanced = (code.match(/\{/g) || []).length === (code.match(/\}/g) || []).length;
+
+      if (!appStarted) {
+        return (
+          <div className="h-screen w-screen bg-blue-600 flex flex-col items-center justify-between p-10 text-white overflow-hidden relative">
+            <h1 className="font-black tracking-tighter text-yellow-300 italic text-9xl uppercase mt-10 drop-shadow-lg z-10">TERUTERO</h1>
+            <div className="flex-1 flex items-center justify-center z-0 relative">
+              <img src={imgIcono} alt="Tero Inicial" className="w-[500px] h-[500px] object-contain drop-shadow-2xl brightness-110" />
+              <div className="absolute inset-0 bg-blue-500 rounded-full blur-3xl opacity-50 scale-150 z-[-1]"></div>
+            </div>
+            <button onClick={() => setAppStarted(true)} className="bg-yellow-400 text-blue-800 px-24 py-6 rounded-full text-4xl font-black uppercase shadow-2xl hover:bg-yellow-300 hover:scale-105 transition-all duration-300 drop-shadow-md z-10 mb-16">Comenzar</button>
+            <footer className="w-full flex items-center justify-center gap-3 text-2xl font-black uppercase tracking-widest text-yellow-100 z-10">
+              Desarrollado por TATÚ
+              <img src={imgTatuLogo} alt="Logo Tatú" className="h-12 w-12 object-contain" />
+            </footer>
+          </div>
+        );
+      }
+
+      return (
+        <div className="h-screen flex flex-col bg-white overflow-hidden">
+          <header className="h-14 border-b flex items-center justify-between px-6 bg-blue-600 text-white shrink-0 shadow-lg">
+            <div className="flex items-center gap-3">
+              <img src={imgIcono} alt="Logo" className="w-8 h-8 object-contain drop-shadow-md brightness-0 invert" />
+              <h1 className="font-black tracking-tighter text-yellow-300 italic text-xl uppercase">TERUTERO</h1>
+            </div>
+            <div className="flex gap-2">
+              <label className="bg-emerald-600 px-4 py-1.5 rounded-full text-[10px] font-bold uppercase shadow hover:bg-emerald-50 transition-all cursor-pointer text-white">
+                Cargar <input type="file" accept=".json" className="hidden" onChange={handleLoadProject} />
+              </label>
+              <button onClick={handleSaveProject} className="bg-emerald-600 px-4 py-1.5 rounded-full text-[10px] font-bold uppercase shadow hover:bg-emerald-500 transition-all text-white">Guardar</button>
+              <button onClick={toggleFullscreen} className="bg-orange-400 px-4 py-1.5 rounded-full text-[10px] font-bold uppercase shadow hover:bg-orange-300 transition-all ml-2 w-36 text-center text-white">
+                {isFullscreen ? 'Pantalla Normal' : 'Pantalla Completa'}
+              </button>
+            </div>
+          </header>
+
+          <main className="flex-1 flex overflow-hidden">
+            <div className="w-80 flex flex-col border-r bg-zinc-100 shrink-0">
+              <div className="p-3 bg-zinc-200 border-b font-black text-[10px] text-zinc-500 uppercase tracking-widest flex justify-between items-center shrink-0">
+                 <span>Consola</span>
+                 {!isBalanced && <span className="text-red-500 text-[9px] animate-pulse">Bloque Abierto {"{"}</span>}
+              </div>
+              <textarea 
+                ref={textareaRef} 
+                value={code} 
+                onChange={e => setCode(e.target.value)} 
+                onKeyDown={handleKeyDown}
+                className={`h-1/2 p-5 font-mono text-sm outline-none bg-transparent leading-relaxed transition-all duration-300 border-b border-zinc-300 ${!isBalanced ? 'bg-red-50/30 border-l-4 border-red-400' : ''}`} 
+                placeholder="Escribe aquí y pulsa ENTER..." 
+              />
+              
+              <div className="flex-1 bg-white overflow-y-auto p-3 custom-scrollbar">
+                <div className="font-black text-[10px] text-zinc-400 uppercase tracking-widest text-center mb-4 mt-2">Guía de Comandos</div>
+                
+                <details className="mb-2 group">
+                  <summary className="text-[11px] font-bold bg-indigo-50 text-indigo-700 p-2 rounded cursor-pointer select-none border border-indigo-100 flex justify-between items-center">
+                    Movimiento <span className="text-[9px] group-open:rotate-180 transition-transform">▼</span>
+                  </summary>
+                  <div className="p-2 text-[10px] font-mono space-y-1.5 text-zinc-600 bg-white border border-t-0 border-indigo-50 rounded-b">
+                    <div><b className="text-indigo-600">AD</b> &lt;n&gt; - Avanzar</div>
+                    <div><b className="text-indigo-600">AT</b> &lt;n&gt; - Retroceder</div>
+                    <div><b className="text-indigo-600">GD</b> &lt;n&gt; - Girar Derecha</div>
+                    <div><b className="text-indigo-600">GI</b> &lt;n&gt; - Girar Izquierda</div>
+                  </div>
+                </details>
+
+                <details className="mb-2 group">
+                  <summary className="text-[11px] font-bold bg-emerald-50 text-emerald-700 p-2 rounded cursor-pointer select-none border border-emerald-100 flex justify-between items-center">
+                    Dibujo y Modos <span className="text-[9px] group-open:rotate-180 transition-transform">▼</span>
+                  </summary>
+                  <div className="p-2 text-[10px] font-mono space-y-1.5 text-zinc-600 bg-white border border-t-0 border-emerald-50 rounded-b">
+                    <div><b className="text-emerald-600">CA</b> - Caminar (Dibujar)</div>
+                    <div><b className="text-emerald-600">VO</b> - Volar (No Dibujar)</div>
+                    <div><b className="text-emerald-600">SA</b> - Saltar (Línea punteada)</div>
+                    <div><b className="text-emerald-600">CO</b> &lt;color&gt; - Color Línea</div>
+                    <div><b className="text-emerald-600">CP</b> &lt;color&gt; - Color Pintura</div>
+                    <div><b className="text-emerald-600">PI</b> - Pintar (Rellenar área)</div>
+                    <div><b className="text-emerald-600">CF</b> &lt;color&gt; - Color Fondo</div>
+                  </div>
+                </details>
+
+                <details className="mb-2 group">
+                  <summary className="text-[11px] font-bold bg-amber-50 text-amber-700 p-2 rounded cursor-pointer select-none border border-amber-100 flex justify-between items-center">
+                    Control de Flujo <span className="text-[9px] group-open:rotate-180 transition-transform">▼</span>
+                  </summary>
+                  <div className="p-2 text-[10px] font-mono space-y-1.5 text-zinc-600 bg-white border border-t-0 border-amber-50 rounded-b">
+                    <div><b className="text-amber-600">BU</b> &lt;n&gt; {"{ ... }"} - Bucle simple</div>
+                    <div className="leading-tight"><b className="text-amber-600">DESDE</b> &lt;var&gt;=&lt;v1&gt; HASTA &lt;var&gt;=&lt;v2&gt; +/-&lt;paso&gt; {"{ ... }"}</div>
+                    <div><b className="text-amber-600">AL</b> &lt;nombre&gt; {"{ ... }"} - Algoritmo</div>
+                    <div><b className="text-amber-600">FIN</b> - Detener ejecución</div>
+                  </div>
+                </details>
+
+                <details className="mb-2 group open">
+                  <summary className="text-[11px] font-bold bg-rose-50 text-rose-700 p-2 rounded cursor-pointer select-none border border-rose-100 flex justify-between items-center">
+                    Variables y Listas <span className="text-[9px] group-open:rotate-180 transition-transform">▼</span>
+                  </summary>
+                  <div className="p-2 text-[10px] font-mono space-y-1.5 text-zinc-600 bg-white border border-t-0 border-rose-50 rounded-b">
+                    <div><b className="text-rose-600">VA</b> &lt;var&gt; &lt;val&gt; - Crear var</div>
+                    <div><b className="text-rose-600">&lt;var&gt; =</b> &lt;val&gt; - Asignar var</div>
+                    <div><b className="text-rose-600">ARR</b> &lt;arr&gt;[&lt;tamaño&gt;] - Crear array</div>
+                    <div><b className="text-rose-600">MAT</b> &lt;mat&gt;[&lt;f&gt;,&lt;c&gt;] - Crear Matriz</div>
+                    <div className="leading-tight"><b className="text-rose-600">&lt;mat&gt;[&lt;f&gt;,&lt;c&gt;] =</b> &lt;val&gt; - Asignar</div>
+                  </div>
+                </details>
+
+                <details className="mb-2 group">
+                  <summary className="text-[11px] font-bold bg-zinc-100 text-zinc-700 p-2 rounded cursor-pointer select-none border border-zinc-200 flex justify-between items-center">
+                    Entorno y Vista <span className="text-[9px] group-open:rotate-180 transition-transform">▼</span>
+                  </summary>
+                  <div className="p-2 text-[10px] font-mono space-y-1.5 text-zinc-600 bg-white border border-t-0 border-zinc-100 rounded-b">
+                    <div><b className="text-zinc-600">BT</b> - Borrar Todo (Reset)</div>
+                    <div><b className="text-zinc-600">BD</b> - Borrar Dibujo</div>
+                    <div><b className="text-zinc-600">OT</b> - Ocultar Tero</div>
+                    <div><b className="text-zinc-600">MT</b> - Mostrar Tero</div>
+                    <div><b className="text-zinc-600">Z0</b> - Zoom 100%</div>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div id="canvas-zone" className="flex-1 bg-zinc-200 relative flex items-center justify-center p-4 overflow-hidden" onWheel={(e) => setScale(s => Math.max(0.1, Math.min(5, s * (e.deltaY > 0 ? 0.9 : 1.1))))}>
+              <div className="relative shadow-2xl transition-all duration-100 rounded-lg overflow-hidden" style={{ width: canvasDim.w, height: canvasDim.h, backgroundColor: bgColor }}>
+                <canvas width={canvasDim.w} height={canvasDim.h} ref={drawCanvasRef} className="absolute inset-0" />
+                <div className="absolute" style={{ 
+                    left: canvasDim.w/2 + tero.x*scale, top: canvasDim.h/2 - tero.y*scale, 
+                    width: tero.penDown ? `${40 * scale * 0.85}px` : `${40 * scale}px`, 
+                    height: tero.penDown ? `${40 * scale * 0.85}px` : `${40 * scale}px`, 
+                    transform: `translate(-50%, -50%) rotate(${tero.angle}deg)`, 
+                    opacity: tero.visible ? 1 : 0, transition: 'left 0.1s linear, top 0.1s linear, transform 0.1s linear', zIndex: 10
+                }}>
+                  <img src={tero.penDown ? imgCaminando : imgVolando} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                </div>
+              </div>
+              <div className="absolute bottom-10 left-10 flex flex-row gap-2 z-20">
+                 <div className="bg-black/80 text-white px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border border-white/20 shadow-lg">MODO: {tero.penDown ? 'CAMINAR' : 'VOLAR'}</div>
+                 {scale !== 1 && <div className="bg-indigo-600 text-white px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border border-indigo-400 shadow-xl">ZOOM: {Math.round(scale*100)}%</div>}
+              </div>
+            </div>
+
+            <div className="w-64 border-l bg-white shrink-0 flex flex-col">
+              <div className="p-4 bg-gray-50 border-b font-black text-gray-400 text-[10px] tracking-widest uppercase text-center shrink-0">Memoria</div>
+              <div className="p-4 text-[11px] font-mono flex-1 overflow-y-auto custom-scrollbar space-y-4">
+                
+                <div><p className="font-bold text-indigo-600 mb-1 border-b uppercase">Algoritmos</p>
+                {Object.keys(algorithms).map(k => <div key={k} className="bg-indigo-50 p-1.5 rounded mb-1 text-center font-bold">{k}</div>)}</div>
+                
+                <div><p className="font-bold text-emerald-600 mb-1 border-b uppercase">Variables</p>
+                <div className="flex justify-between p-1 bg-zinc-50 rounded mb-1 px-2"><b>TX</b><span>{Math.round(tero.x)}</span></div>
+                <div className="flex justify-between p-1 bg-zinc-50 rounded mb-1 px-2"><b>TY</b><span>{Math.round(tero.y)}</span></div>
+                <div className="flex justify-between p-1 bg-zinc-50 rounded mb-1 px-2"><b>TR</b><span>{((Math.round(tero.angle) % 360) + 360) % 360}°</span></div>
+                {Object.entries(variables).map(([k,v]) => <div key={k} className="flex justify-between p-1 border-b border-zinc-100 uppercase px-2"><b>{k}</b><span>{v}</span></div>)}</div>
+                
+                {Object.keys(arrays).length > 0 && (
+                  <div><p className="font-bold text-rose-600 mb-1 border-b uppercase">Arreglos</p>
+                  {Object.entries(arrays).map(([k,v]) => (
+                    <div key={k} className="flex justify-between p-1 border-b border-zinc-100 px-2 uppercase items-center">
+                      <b>{k}</b>
+                      <span className="text-[9.5px] text-zinc-500 overflow-hidden text-ellipsis whitespace-nowrap ml-2 w-32 text-right">
+                        [{v.map(item => item === '' ? '_' : item).join(', ')}]
+                      </span>
+                    </div>
+                  ))}</div>
+                )}
+
+                {Object.keys(matrices).length > 0 && (
+                  <div><p className="font-bold text-fuchsia-600 mb-1 border-b uppercase">Matrices</p>
+                  {Object.entries(matrices).map(([k,v]) => (
+                    <div key={k} className="flex flex-col p-1 border-b border-zinc-100 px-2 uppercase text-[9.5px]">
+                      <b className="mb-1">{k}</b>
+                      <div className="pl-2 text-zinc-500 flex flex-col space-y-1">
+                         {v.map((row, i) => (
+                            <div key={i} className="text-right tracking-tighter">
+                               [{row ? row.map(item => item === '' ? '_' : item).join(', ') : ''}]
+                            </div>
+                         ))}
+                      </div>
+                    </div>
+                  ))}</div>
+                )}
+
+                {commandHistory.length > 0 && (
+                  <div><p className="font-bold text-blue-600 mb-1 border-b uppercase">Historial</p>
+                  <div className="space-y-1.5">
+                    {commandHistory.map((cmd, idx) => (
+                      <div key={idx} className="bg-zinc-50 p-2 border border-zinc-200 rounded text-[9px] text-zinc-700 whitespace-pre-wrap select-text hover:bg-zinc-100 transition-colors shadow-sm">{cmd}</div>
+                    ))}
+                  </div></div>
+                )}
+                
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
